@@ -40,6 +40,15 @@ class PrescriptionWorkflowTests(unittest.TestCase):
         self.assertFalse(ready)
         self.assertIn("emergency", warning.lower())
 
+    def test_assistant_emergency_escalation_blocks_completion(self):
+        chat = self.chat + [
+            {"role": "assistant", "content": "Please seek emergency medical care now."},
+            {"role": "user", "content": "Yes"},
+        ]
+        ready, _, warning = intake_readiness(self.patient, chat)
+        self.assertFalse(ready)
+        self.assertIn("emergency", warning.lower())
+
     def test_pdf_is_generated(self):
         pdf = create_prescription_pdf(self.patient, "Clinician-checked medicine entry")
         self.assertTrue(pdf.getvalue().startswith(b"%PDF"))
