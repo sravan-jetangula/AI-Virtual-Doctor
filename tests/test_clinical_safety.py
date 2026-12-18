@@ -15,6 +15,9 @@ class ClinicalSafetyTests(unittest.TestCase):
             TriageLevel.EMERGENCY,
         )
 
+    def test_blue_lips_escalate(self):
+        self.assertEqual(assess_safety("My lips are blue").level, TriageLevel.EMERGENCY)
+
     def test_high_fever_escalates(self):
         result = assess_safety("I have fever and temperature 103 F")
         self.assertEqual(result.level, TriageLevel.URGENT)
