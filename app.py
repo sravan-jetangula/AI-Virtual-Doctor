@@ -118,7 +118,7 @@ def _extract_response_text(message):
                 value = getattr(item, "text", None)
             if isinstance(value, str) and value.strip():
                 parts.append(value.strip())
-        return "\\n".join(parts).strip()
+        return "\n".join(parts).strip()
     return ""
 
 
