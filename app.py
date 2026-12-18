@@ -44,9 +44,25 @@ c.execute("""
 CREATE TABLE IF NOT EXISTS patients(
 id TEXT PRIMARY KEY,
 name TEXT, age INT, gender TEXT,
-phone TEXT, weight TEXT, allergy TEXT, language TEXT
+phone TEXT, weight TEXT, allergy TEXT, language TEXT,
+medical_conditions TEXT, current_medications TEXT, past_surgeries TEXT,
+symptom_duration TEXT
 )
 """)
+conn.commit()
+
+# Backward-compatible schema migration for existing patients.db files.
+_existing_patient_columns = {
+    row[1] for row in c.execute("PRAGMA table_info(patients)").fetchall()
+}
+for _column, _sql_type in (
+    ("medical_conditions", "TEXT"),
+    ("current_medications", "TEXT"),
+    ("past_surgeries", "TEXT"),
+    ("symptom_duration", "TEXT"),
+):
+    if _column not in _existing_patient_columns:
+        c.execute(f"ALTER TABLE patients ADD COLUMN {_column} {_sql_type}")
 conn.commit()
 
 # ================= SESSION =================
@@ -99,6 +115,10 @@ def create_pdf(patient, chat_messages):
             f"Weight: {escape(str(patient[5] or 'Not provided'))}<br/>"
             f"Allergy: {escape(str(patient[6] or 'Not provided'))}<br/>"
             f"Language: {escape(str(patient[7] or 'Not provided'))}<br/>"
+            f"Medical conditions: {escape(str(patient[8] or 'Not provided'))}<br/>"
+            f"Current medicines: {escape(str(patient[9] or 'Not provided'))}<br/>"
+            f"Past surgeries: {escape(str(patient[10] or 'Not provided'))}<br/>"
+            f"Current problem duration: {escape(str(patient[11] or 'Not provided'))}<br/>"
             f"Date: {datetime.now().strftime('%d %b %Y, %I:%M %p')}",
             styles["BodyText"]
         ),
@@ -247,7 +267,19 @@ COMMUNICATION RULES:
 - Do not label a response as a prescription unless a licensed clinician has
   actually provided one.
 
-Patient details: {patient[1]}, age {patient[2]}, gender {patient[3]}.
+Patient-provided profile (not independently verified):
+- Name: {patient[1]}
+- Age in years: {patient[2]}
+- Gender: {patient[3]}
+- Weight: {patient[5] or "Not provided"} kg
+- Known allergies: {patient[6] or "Not provided"}
+- Existing medical conditions: {patient[8] or "Not provided"}
+- Current medicines / supplements: {patient[9] or "Not provided"}
+- Past surgeries: {patient[10] or "Not provided"}
+- Current problem duration at registration: {patient[11] or "Not provided"}
+
+Use this context to avoid repeating answered questions and to ask relevant follow-ups.
+Treat missing information as unknown, not as a negative finding.
 Respond in: {lang}.
 """
 
@@ -325,15 +357,26 @@ elif st.session_state.page == "register":
     age = st.number_input("Age", 1, 120)
     gender = st.selectbox("Gender", ["Male", "Female"])
     phone = st.text_input("Phone")
-    weight = st.text_input("Weight")
-    allergy = st.text_input("Allergy")
+    weight = st.text_input("Weight (kg)")
+    allergy = st.text_input("Known allergies (include 'None known' if applicable)")
+    medical_conditions = st.text_area("Existing medical conditions")
+    current_medications = st.text_area("Current medicines / supplements")
+    past_surgeries = st.text_area("Past surgeries / major procedures")
+    symptom_duration = st.text_input("How long have you had the current problem? (optional)")
     lang = st.selectbox("Language", ["English", "Hindi", "Telugu"])
 
     if st.button("Proceed"):
+        if not name.strip():
+            st.error("Please enter the patient's name.")
+            st.stop()
         pid = str(uuid.uuid4())[:8]
         c.execute(
-            "INSERT INTO patients VALUES (?,?,?,?,?,?,?,?)",
-            (pid, name, age, gender, phone, weight, allergy, lang)
+            """INSERT INTO patients
+            (id, name, age, gender, phone, weight, allergy, language,
+             medical_conditions, current_medications, past_surgeries, symptom_duration)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (pid, name.strip(), age, gender, phone, weight, allergy, lang,
+             medical_conditions, current_medications, past_surgeries, symptom_duration)
         )
         conn.commit()
         st.session_state.pid = pid
@@ -364,7 +407,11 @@ else:
             st.write(f"**Gender:** {patient[3]}")
             st.write(f"**Phone:** {patient[4]}")
             st.write(f"**Weight:** {patient[5]} kg")
-            st.write(f"**Allergy:** {patient[6]}")
+            st.write(f"**Allergies:** {patient[6]}")
+            st.write(f"**Medical conditions:** {patient[8] or 'Not provided'}")
+            st.write(f"**Current medicines:** {patient[9] or 'Not provided'}")
+            st.write(f"**Past surgeries:** {patient[10] or 'Not provided'}")
+            st.write(f"**Symptom duration:** {patient[11] or 'Not provided'}")
             st.write(f"**Language:** {patient[7]}")
     
             st.markdown("</div>", unsafe_allow_html=True)
