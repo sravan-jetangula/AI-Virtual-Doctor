@@ -23,6 +23,10 @@ class ClinicalSafetyTests(unittest.TestCase):
         self.assertEqual(result.level, TriageLevel.URGENT)
         self.assertIn("very high reported temperature", result.matched_signals)
 
+    def test_103_degrees_without_unit_escalates(self):
+        result = assess_safety("My temperature is 103 degrees and I have fever")
+        self.assertEqual(result.level, TriageLevel.URGENT)
+
     def test_prolonged_fever_escalates(self):
         result = assess_safety("I have fever for 5 days")
         self.assertEqual(result.level, TriageLevel.URGENT)
