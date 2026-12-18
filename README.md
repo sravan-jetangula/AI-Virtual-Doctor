@@ -2,7 +2,7 @@
 
 An AI-assisted consultation and clinician decision-support prototype built with Streamlit, Groq, SQLite, and ReportLab.
 
-The application helps collect patient-provided information, conducts an adaptive conversational intake, runs a conservative text-based warning-sign check, and prepares a detailed final care-plan document only after a clinician enters and attests to the treatment decisions. The clinician workspace is separated from the patient chat area.
+The application helps collect patient-provided information, conducts an adaptive conversational intake, runs a conservative text-based warning-sign check, and prepares a detailed patient-facing consultation report only when the patient finishes the consultation. The patient interface has no clinician-workspace toggle.
 
 > **Clinical safety notice:** This application is not a doctor, diagnostic device, emergency service, or substitute for professional medical care. The AI must not independently diagnose or prescribe. A qualified clinician must independently assess the patient and make any treatment or medication decision. Do not use this unvalidated prototype to make real patient-care decisions.
 
@@ -17,8 +17,8 @@ The application helps collect patient-provided information, conducts an adaptive
 - English, Hindi, and Telugu voice-to-text input using the Google Speech Recognition service.
 - Conservative pre-model warning-sign escalation for selected emergency and urgent phrases.
 - Concise patient-facing chat responses (normally 1–3 short sentences).
-- Detailed final PDF generated only after clinician attestation, including patient contact/profile details, consultation history, assessment, care plan, clinician-authorized medication details, home care, lifestyle advice, warning signs, follow-up, and clinician authorization.
-- Clinician workspace moved to a separate sidebar expander so it no longer appears as a section below the patient chat.
+- Detailed final consultation PDF generated only when the patient selects **Finish consultation & generate final report**, including patient contact/profile details, consultation summary, care guidance, warning signs, follow-up, and the conversation transcript.
+- No clinician-workspace toggle is displayed in the patient interface.
 - Clinician-entered assessment, care plan, optional medication details, follow-up instructions, attestation, and a separate care-plan PDF.
 - Unit tests and GitHub Actions checks for Python compilation and safety-rule tests.
 
@@ -29,7 +29,7 @@ The application helps collect patient-provided information, conducts an adaptive
 3. A deterministic safety check runs before the AI response. Recognized emergency or urgent phrases trigger escalation guidance.
 4. The assistant provides general health information and continues intake only when no configured escalation phrase is recognized.
 5. The clinician workspace is separate. A clinician must enter their own assessment and treatment plan and explicitly attest to the decision.
-6. The final PDF download remains unavailable until a clinician has entered and attested to the assessment and care plan. The PDF records clinician-entered medication details and is not generated autonomously by the AI. The application does not validate the clinician's identity or registration number.
+6. When the patient finishes the consultation, the app generates a detailed consultation report. It is not a prescription: the AI does not select medicines or doses. A qualified clinician must decide medication after assessment.
 
 **Important limitation:** The safety checker is a small phrase-matching layer, not a validated triage model. It can miss emergencies, misunderstand context, and produce false alarms. A routine result is never a clearance or confirmation that the patient is safe. If an emergency is suspected, seek emergency medical care without waiting for the application.
 
@@ -82,7 +82,7 @@ This is not production-ready for real patient data. Before any clinical deployme
 - Automated tests for the UI, database migration, PDF generation, provider failures, and end-to-end workflows.
 - A production deployment configuration and operational monitoring.
 
-The current SQLite database stores patient profile data without application-level encryption. The clinician access code is a basic prototype gate, not identity verification. Clinician approval data is held in the Streamlit session and is not a durable clinical audit record. Do not enter real patient data into an unreviewed deployment.
+The current SQLite database stores patient profile data without application-level encryption. Medication prescribing and clinician authorization are not implemented in the patient-facing flow. Do not enter real patient data into an unreviewed deployment.
 
 ## Technology
 
