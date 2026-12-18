@@ -8,6 +8,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from datetime import datetime
+from clinical_safety import assess_safety, TriageLevel
 
 # ================= PAGE CONFIG =================
 st.set_page_config(page_title="AI Virtual Doctor", page_icon="🩺", layout="wide")
@@ -216,6 +217,12 @@ def _extract_response_text(message):
 
 
 def doctor_ai(text, patient, lang):
+    # Deterministic escalation guard runs before the language model. It can
+    # escalate recognized warning signs but can never clear a patient as safe.
+    safety = assess_safety(text, age=patient[2])
+    if safety.level in (TriageLevel.EMERGENCY, TriageLevel.URGENT):
+        return safety.patient_message
+
     prompt = f"""
 You are a careful, empathetic health-information assistant in a doctor-consultation
 chat. You are not a replacement for a licensed clinician and must not claim to
