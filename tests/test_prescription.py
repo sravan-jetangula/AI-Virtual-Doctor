@@ -1,6 +1,6 @@
 import unittest
 
-from prescription import create_prescription_pdf, intake_readiness
+from prescription import create_prescription_pdf, create_clinician_handoff_pdf, intake_readiness
 
 
 class PrescriptionWorkflowTests(unittest.TestCase):
@@ -51,6 +51,14 @@ class PrescriptionWorkflowTests(unittest.TestCase):
 
     def test_pdf_is_generated(self):
         pdf = create_prescription_pdf(self.patient, "Clinician-checked medicine entry")
+        self.assertTrue(pdf.getvalue().startswith(b"%PDF"))
+        self.assertGreater(len(pdf.getvalue()), 500)
+
+    def test_urgent_handoff_pdf_is_generated_without_prescribing(self):
+        chat = self.chat + [{"role": "user", "content": "I had trouble breathing at night."}]
+        pdf = create_clinician_handoff_pdf(
+            self.patient, chat, "Seek urgent in-person medical assessment."
+        )
         self.assertTrue(pdf.getvalue().startswith(b"%PDF"))
         self.assertGreater(len(pdf.getvalue()), 500)
 
