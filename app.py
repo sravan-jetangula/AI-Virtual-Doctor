@@ -54,6 +54,8 @@ st.session_state.setdefault("chat", [])
 st.session_state.setdefault("final_rx", "")
 st.session_state.setdefault("show_patient", True)
 st.session_state.setdefault("last_audio_id", None)
+st.session_state.setdefault("clinician_authenticated", False)
+st.session_state.setdefault("clinician_review", None)
 
 # ================= VOICE =================
 def voice_to_text(audio, lang):
@@ -121,6 +123,75 @@ def create_pdf(patient, chat_messages):
             styles["Italic"]
         ),
     ])
+    doc.build(story)
+    buffer.seek(0)
+    return buffer
+
+
+# ================= CLINICIAN-REVIEWED CARE PLAN PDF =================
+def create_clinician_care_plan_pdf(patient, review):
+    """Create a care-plan document entered and approved by a clinician."""
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=A4,
+        rightMargin=2*cm, leftMargin=2*cm,
+        topMargin=2*cm, bottomMargin=2*cm
+    )
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("CLINICIAN-REVIEWED CARE PLAN", styles["Title"]),
+        Spacer(1, 8),
+        Paragraph(
+            "<b>Clinical document:</b> This plan was entered and approved by the "
+            "clinician identified below. This application does not independently "
+            "verify professional registration or credentials.",
+            styles["BodyText"]
+        ),
+        Spacer(1, 12),
+        Paragraph("<b>Patient Details</b>", styles["Heading2"]),
+        Paragraph(
+            f"Name: {escape(str(patient[1] or 'Not provided'))}<br/>"
+            f"Age: {escape(str(patient[2] or 'Not provided'))}<br/>"
+            f"Gender: {escape(str(patient[3] or 'Not provided'))}<br/>"
+            f"Allergies recorded: {escape(str(patient[6] or 'Not provided'))}",
+            styles["BodyText"]
+        ),
+        Spacer(1, 12),
+        Paragraph("<b>Clinician Assessment</b>", styles["Heading2"]),
+        Paragraph(escape(str(review.get("assessment", ""))).replace("\\n", "<br/>"), styles["BodyText"]),
+        Spacer(1, 8),
+        Paragraph("<b>Clinician-Entered Treatment Plan</b>", styles["Heading2"]),
+        Paragraph(escape(str(review.get("plan", ""))).replace("\\n", "<br/>"), styles["BodyText"]),
+        Spacer(1, 8),
+        Paragraph("<b>Medication details (if prescribed by clinician)</b>", styles["Heading2"]),
+        Paragraph(
+            f"Medicine: {escape(str(review.get('medicine') or 'Not prescribed'))}<br/>"
+            f"Strength / dose: {escape(str(review.get('dose') or 'Not specified'))}<br/>"
+            f"Route / frequency: {escape(str(review.get('frequency') or 'Not specified'))}<br/>"
+            f"Duration: {escape(str(review.get('duration') or 'Not specified'))}<br/>"
+            f"Instructions: {escape(str(review.get('instructions') or 'None entered'))}",
+            styles["BodyText"]
+        ),
+        Spacer(1, 8),
+        Paragraph("<b>Follow-up / escalation</b>", styles["Heading2"]),
+        Paragraph(escape(str(review.get("follow_up", ""))).replace("\\n", "<br/>"), styles["BodyText"]),
+        Spacer(1, 14),
+        Paragraph("<b>Clinician attestation</b>", styles["Heading2"]),
+        Paragraph(
+            f"Clinician name: {escape(str(review.get('clinician_name', '')))}<br/>"
+            f"Registration / license number (self-reported): {escape(str(review.get('registration', '')))}<br/>"
+            f"Approved at: {escape(str(review.get('approved_at', '')))}",
+            styles["BodyText"]
+        ),
+        Spacer(1, 12),
+        Paragraph(
+            "This document records the clinician's submitted decision. The clinician "
+            "is responsible for verifying the patient, history, allergies, examination, "
+            "medication choice, dose, contraindications, and applicable local requirements "
+            "before approval. The software does not validate the clinician's credentials.",
+            styles["Italic"]
+        ),
+    ]
     doc.build(story)
     buffer.seek(0)
     return buffer
@@ -288,7 +359,99 @@ else:
             st.write(f"**Weight:** {patient[5]} kg")
             st.write(f"**Allergy:** {patient[6]}")
             st.write(f"**Language:** {patient[7]}")
-            st.markdown("</div>", unsafe_allow_html=True)
+    
+        # ================= CLINICIAN REVIEW WORKFLOW =================
+        st.divider()
+        st.subheader("🩺 Clinician Review")
+        st.caption(
+            "AI consultation output is a draft for clinical review. No diagnosis or "
+            "prescription is issued by the AI."
+        )
+        with st.expander("Open restricted clinician workspace", expanded=False):
+            access_code = os.getenv("CLINICIAN_ACCESS_CODE")
+            if not access_code:
+                st.warning(
+                    "Clinician review is disabled. Configure CLINICIAN_ACCESS_CODE "
+                    "in the server environment before enabling this prototype workspace."
+                )
+            elif not st.session_state.clinician_authenticated:
+                entered_code = st.text_input(
+                    "Clinician workspace access code", type="password",
+                    key="clinician_access_code"
+                )
+                if st.button("Unlock clinician workspace"):
+                    if entered_code and entered_code == access_code:
+                        st.session_state.clinician_authenticated = True
+                        st.rerun()
+                    else:
+                        st.error("Incorrect access code.")
+            else:
+                st.success("Clinician workspace unlocked for this Streamlit session.")
+                if st.button("Lock clinician workspace"):
+                    st.session_state.clinician_authenticated = False
+                    st.rerun()
+
+                st.info(
+                    "Prototype limitation: this shared access code is only a basic "
+                    "demo gate, not verified clinician authentication. Do not use "
+                    "with real patient data until proper identity, authorization, "
+                    "audit logging, and secure storage are implemented."
+                )
+                with st.form("clinician_review_form"):
+                    clinician_name = st.text_input("Clinician full name")
+                    registration = st.text_input("Professional registration / license number")
+                    assessment = st.text_area("Clinical assessment / impression")
+                    plan = st.text_area("Treatment and care plan")
+                    st.markdown("**Medication (complete only if you, the clinician, decide to prescribe)**")
+                    medicine = st.text_input("Medicine name")
+                    dose = st.text_input("Strength / dose")
+                    frequency = st.text_input("Route / frequency")
+                    duration = st.text_input("Duration")
+                    instructions = st.text_area("Patient instructions / precautions")
+                    follow_up = st.text_area("Follow-up and escalation instructions")
+                    attestation = st.checkbox(
+                        "I am a qualified, authorized healthcare professional. I have "
+                        "reviewed the patient information and am personally responsible "
+                        "for this assessment and any medication decision."
+                    )
+                    submitted = st.form_submit_button("Approve and save clinician-reviewed care plan")
+                if submitted:
+                    required = [clinician_name.strip(), registration.strip(), assessment.strip(), plan.strip()]
+                    if not all(required):
+                        st.error("Enter clinician identity, registration number, assessment, and care plan.")
+                    elif not attestation:
+                        st.error("Clinician attestation is required before approval.")
+                    else:
+                        st.session_state.clinician_review = {
+                            "clinician_name": clinician_name.strip(),
+                            "registration": registration.strip(),
+                            "assessment": assessment.strip(),
+                            "plan": plan.strip(),
+                            "medicine": medicine.strip(),
+                            "dose": dose.strip(),
+                            "frequency": frequency.strip(),
+                            "duration": duration.strip(),
+                            "instructions": instructions.strip(),
+                            "follow_up": follow_up.strip(),
+                            "approved_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
+                        }
+                        st.success("Clinician-reviewed care plan saved for this session.")
+
+                if st.session_state.clinician_review:
+                    review = st.session_state.clinician_review
+                    st.markdown("#### Saved clinician-reviewed care plan")
+                    st.write(f"**Clinician:** {review['clinician_name']}")
+                    st.write(f"**Registration (self-reported):** {review['registration']}")
+                    st.write(f"**Approved at:** {review['approved_at']}")
+                    care_plan_pdf = create_clinician_care_plan_pdf(patient, review)
+                    st.download_button(
+                        "⬇ Download Clinician-Reviewed Care Plan (PDF)",
+                        data=care_plan_pdf.getvalue(),
+                        file_name="Clinician_Reviewed_Care_Plan.pdf",
+                        mime="application/pdf",
+                        key="download_clinician_care_plan"
+                    )
+        st.markdown("</div>", unsafe_allow_html=True)
 
     with right:
         st.markdown("<div class='chat-card'>", unsafe_allow_html=True)
