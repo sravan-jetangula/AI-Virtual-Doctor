@@ -284,8 +284,7 @@ COMMUNICATION RULES:
 - Do not label a response as a prescription unless a licensed clinician has
   actually provided one.
 
-Patient-provided profile (not independently verified):
-- Name: {patient[1]}
+Patient-provided profile (not independently verified; direct identifiers are excluded):
 - Age in years: {patient[2]}
 - Gender: {patient[3]}
 - Weight: {patient[5] or 'Not provided'} kg
@@ -358,7 +357,8 @@ if st.session_state.page == "welcome":
 <div style="background:linear-gradient(135deg,#1565c0,#42a5f5);
 padding:60px;border-radius:25px;color:white;text-align:center;">
 <h1>🩺 AI Virtual Doctor</h1>
-<p>Professional AI-powered medical guidance</p>
+<p>AI-assisted consultation and clinician decision support</p>
+<p style="font-size:14px;">Educational prototype only — not a doctor, diagnosis, emergency service, or prescription provider.</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -381,8 +381,18 @@ elif st.session_state.page == "register":
     past_surgeries = st.text_area("Past surgeries / major procedures")
     symptom_duration = st.text_input("How long have you had the current problem? (optional)")
     lang = st.selectbox("Language", ["English", "Hindi", "Telugu"])
+    data_consent = st.checkbox(
+        "I understand this is an educational AI assistant, not a doctor. "
+        "My consultation text and relevant health details will be sent to Groq "
+        "for AI responses, and voice recordings are sent to Google's speech "
+        "recognition service for transcription. I agree to continue and will "
+        "not enter information I am not comfortable sharing."
+    )
 
     if st.button("Proceed"):
+        if not data_consent:
+            st.error("Please review and accept the data-processing notice to continue.")
+            st.stop()
         if not name.strip():
             st.error("Please enter the patient's name.")
             st.stop()
