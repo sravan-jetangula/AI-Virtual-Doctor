@@ -1,4 +1,5 @@
-import os, uuid, sqlite3, tempfile
+import os, uuid, sqlite3, tempfile, io
+from xml.sax.saxutils import escape
 import streamlit as st
 import speech_recognition as sr
 from groq import Groq
@@ -68,40 +69,61 @@ def voice_to_text(audio, lang):
     )
 
 # ================= PDF =================
-def create_pdf(patient, rx_text):
-    file = "Prescription.pdf"
+def create_pdf(patient, chat_messages):
+    """Build an in-memory consultation summary; this is not a medical prescription."""
+    buffer = io.BytesIO()
     doc = SimpleDocTemplate(
-        file, pagesize=A4,
+        buffer, pagesize=A4,
         rightMargin=2*cm, leftMargin=2*cm,
         topMargin=2*cm, bottomMargin=2*cm
     )
     styles = getSampleStyleSheet()
-    story = []
+    story = [
+        Paragraph("AI VIRTUAL DOCTOR – CONSULTATION SUMMARY", styles["Title"]),
+        Spacer(1, 8),
+        Paragraph(
+            "<b>Important:</b> This AI-generated document is a conversation summary, "
+            "not a medical prescription, diagnosis, or substitute for a clinician.",
+            styles["BodyText"]
+        ),
+        Spacer(1, 14),
+        Paragraph("<b>Patient Details</b>", styles["Heading2"]),
+        Paragraph(
+            f"Name: {escape(str(patient[1] or 'Not provided'))}<br/>"
+            f"Age / Gender: {escape(str(patient[2] or 'Not provided'))} / "
+            f"{escape(str(patient[3] or 'Not provided'))}<br/>"
+            f"Phone: {escape(str(patient[4] or 'Not provided'))}<br/>"
+            f"Weight: {escape(str(patient[5] or 'Not provided'))}<br/>"
+            f"Allergy: {escape(str(patient[6] or 'Not provided'))}<br/>"
+            f"Language: {escape(str(patient[7] or 'Not provided'))}<br/>"
+            f"Date: {datetime.now().strftime('%d %b %Y, %I:%M %p')}",
+            styles["BodyText"]
+        ),
+        Spacer(1, 14),
+        Paragraph("<b>Consultation Conversation</b>", styles["Heading2"]),
+        Spacer(1, 6),
+    ]
 
-    story.append(Paragraph("<b>AI VIRTUAL DOCTOR – PRESCRIPTION</b>", styles["Title"]))
-    story.append(Spacer(1, 12))
+    if chat_messages:
+        for message in chat_messages:
+            role = "Patient" if message.get("role") == "user" else "AI Assistant"
+            safe_text = escape(str(message.get("content", ""))).replace("\\n", "<br/>")
+            story.append(Paragraph(f"<b>{role}:</b><br/>{safe_text}", styles["BodyText"]))
+            story.append(Spacer(1, 9))
+    else:
+        story.append(Paragraph("No conversation has been recorded.", styles["BodyText"]))
 
-    story.append(Paragraph(f"""
-<b>Patient Details</b><br/>
-Name: {patient[1]}<br/>
-Age / Gender: {patient[2]} / {patient[3]}<br/>
-Phone: {patient[4]}<br/>
-Weight: {patient[5]} kg<br/>
-Allergy: {patient[6]}<br/>
-Date: {datetime.now().strftime('%d %b %Y')}
-""", styles["Normal"]))
-
-    story.append(Spacer(1, 14))
-
-    for section in rx_text.split("\n\n"):
-        story.append(Paragraph(section.replace("\n", "<br/>"), styles["Normal"]))
-        story.append(Spacer(1, 10))
-
-    story.append(Spacer(1, 20))
-    story.append(Paragraph("<b>Doctor Signature</b><br/>AI Virtual Doctor", styles["Normal"]))
-
+    story.extend([
+        Spacer(1, 12),
+        Paragraph(
+            "Please consult a qualified healthcare professional for diagnosis and "
+            "treatment. Do not start, stop, or change medication based on this summary.",
+            styles["Italic"]
+        ),
+    ])
     doc.build(story)
-    return file
+    buffer.seek(0)
+    return buffer
 
 # ================= AI =================
 def _extract_response_text(message):
@@ -201,9 +223,6 @@ Respond in: {lang}.
             "or local emergency service."
         )
 
-    if "FINAL PRESCRIPTION" in reply.upper():
-        st.session_state.final_rx = reply
-
     return reply
 
 # ================= WELCOME =================
@@ -302,15 +321,15 @@ else:
             st.session_state.chat.append({"role": "assistant", "content": reply})
             st.rerun()
 
-        # ✅ GUARANTEED PDF DOWNLOAD
-        if st.session_state.final_rx:
-            pdf_path = create_pdf(patient, st.session_state.final_rx)
-            with open(pdf_path, "rb") as f:
-                st.download_button(
-                    "⬇ Download Prescription PDF",
-                    data=f,
-                    file_name="Prescription.pdf",
-                    mime="application/pdf"
-                )
+        # Download a safe consultation summary after at least one exchange.
+        if st.session_state.chat:
+            pdf_buffer = create_pdf(patient, st.session_state.chat)
+            st.download_button(
+                "⬇ Download Consultation Summary (PDF)",
+                data=pdf_buffer.getvalue(),
+                file_name="Consultation_Summary.pdf",
+                mime="application/pdf",
+                key="download_consultation_summary"
+            )
 
         st.markdown("</div>", unsafe_allow_html=True)
