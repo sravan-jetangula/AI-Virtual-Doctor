@@ -271,12 +271,12 @@ Patient-provided profile (not independently verified):
 - Name: {patient[1]}
 - Age in years: {patient[2]}
 - Gender: {patient[3]}
-- Weight: {patient[5] or "Not provided"} kg
-- Known allergies: {patient[6] or "Not provided"}
-- Existing medical conditions: {patient[8] or "Not provided"}
-- Current medicines / supplements: {patient[9] or "Not provided"}
-- Past surgeries: {patient[10] or "Not provided"}
-- Current problem duration at registration: {patient[11] or "Not provided"}
+- Weight: {patient[5] or 'Not provided'} kg
+- Known allergies: {patient[6] or 'Not provided'}
+- Existing medical conditions: {patient[8] or 'Not provided'}
+- Current medicines / supplements: {patient[9] or 'Not provided'}
+- Past surgeries: {patient[10] or 'Not provided'}
+- Current problem duration at registration: {patient[11] or 'Not provided'}
 
 Use this context to avoid repeating answered questions and to ask relevant follow-ups.
 Treat missing information as unknown, not as a negative finding.
