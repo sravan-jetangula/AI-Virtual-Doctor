@@ -29,6 +29,11 @@ class ClinicalSafetyTests(unittest.TestCase):
         self.assertEqual(result.level, TriageLevel.ROUTINE)
         self.assertIn("not mean the symptoms are safe", result.patient_message)
 
+    def test_infant_fever_escalates(self):
+        result = assess_safety("My baby has fever", age=0)
+        self.assertEqual(result.level, TriageLevel.URGENT)
+        self.assertIn("fever in an infant under one year", result.matched_signals)
+
     def test_empty_message_unknown(self):
         self.assertEqual(assess_safety("").level, TriageLevel.UNKNOWN)
 
