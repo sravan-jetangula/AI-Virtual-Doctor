@@ -104,25 +104,57 @@ Date: {datetime.now().strftime('%d %b %Y')}
     return file
 
 # ================= AI =================
+def _extract_response_text(message):
+    """Normalize Groq response content across string and block-based formats."""
+    content = getattr(message, "content", None)
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict):
+                value = item.get("text")
+            else:
+                value = getattr(item, "text", None)
+            if isinstance(value, str) and value.strip():
+                parts.append(value.strip())
+        return "\\n".join(parts).strip()
+    return ""
+
+
 def doctor_ai(text, patient, lang):
     prompt = f"""
-You are a professional medical doctor.
-Ask ONE relevant question at a time.
-When enough info is collected, provide a LONG FINAL PRESCRIPTION.
+You are a careful, empathetic health-information assistant in a doctor-consultation
+chat. You are not a replacement for a licensed clinician and must not claim to
+have examined or diagnosed the patient.
 
-Include:
-• Symptoms summary
-• Probable diagnosis
-• Medicines
-• Home remedies
-• Lifestyle advice
-• Warning signs
+COMMUNICATION RULES:
+- Always return a clear, non-empty, user-facing response in {lang}.
+- Ask at most ONE focused follow-up question at a time.
+- Acknowledge the patient's latest answer and explain briefly why a question matters.
+- Never respond with only "k", "m", "n", punctuation, internal reasoning, or blank text.
+  If the patient's answer is unclear or very short, politely ask them to clarify.
+- Use the conversation history; do not repeat questions already answered.
+- Do not invent symptoms, age, examination findings, diagnoses, or test results.
+- Do not prescribe medicines or dosages. Give general safety information only.
+- If symptoms suggest urgency, stop routine questioning and clearly recommend
+  appropriate in-person medical care.
+- Fever lasting 5 days, or a temperature around 103 F (39.4 C), warrants prompt
+  same-day clinical assessment. For an infant under 3 months with temperature
+  100.4 F (38 C) or higher, recommend emergency medical assessment.
+- Mention emergency warning signs when relevant: difficulty breathing, confusion,
+  seizure, blue lips, severe dehydration, stiff neck, or inability to wake.
+- Do not label a response as a prescription unless a licensed clinician has
+  actually provided one.
 
-Language: {lang}
-Patient: {patient[1]}, {patient[2]} years, {patient[3]}
+Patient details: {patient[1]}, age {patient[2]}, gender {patient[3]}.
+Respond in: {lang}.
 """
 
-    messages = [{"role": "system", "content": prompt}] + st.session_state.chat
+    # The caller has not yet appended the current message. Build the request from
+    # prior turns plus the current turn exactly once.
+    messages = [{"role": "system", "content": prompt}]
+    messages.extend(st.session_state.chat)
     messages.append({"role": "user", "content": text})
 
     try:
@@ -132,11 +164,42 @@ Patient: {patient[1]}, {patient[2]} years, {patient[3]}
             temperature=0.25,
             max_tokens=900
         )
-    except Exception as e:
-        st.error(f"AI request failed: {e}")
-        st.stop()
+        reply = _extract_response_text(res.choices[0].message) if res.choices else ""
+        
+        # Some model/API responses may contain no displayable content. Retry once
+        # with an explicit plain-text instruction instead of rendering a blank turn.
+        if not reply:
+            retry_messages = messages + [{
+                "role": "user",
+                "content": "Please provide the patient with a concise, plain-text response in "
+                           f"{lang}. If more information is needed, ask one clear question. "
+                           "Do not return an empty response."
+            }]
+            retry = client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=retry_messages,
+                temperature=0.1,
+                max_tokens=500
+            )
+            reply = _extract_response_text(retry.choices[0].message) if retry.choices else ""
 
-    reply = res.choices[0].message.content.strip()
+        if not reply:
+            reply = (
+                "I'm sorry, I couldn't generate a response just now. "
+                "Please send your last answer again in a few words. "
+                "If you feel seriously unwell or have emergency symptoms, seek "
+                "medical care immediately."
+            )
+
+    except Exception as e:
+        # Keep the chat usable when the provider is temporarily unavailable.
+        st.warning(f"AI service temporarily unavailable: {e}")
+        reply = (
+            "I'm sorry, the consultation service is temporarily unavailable. "
+            "Your message has not been lost. Please try sending it again shortly. "
+            "For urgent or worsening symptoms, contact a healthcare professional "
+            "or local emergency service."
+        )
 
     if "FINAL PRESCRIPTION" in reply.upper():
         st.session_state.final_rx = reply
@@ -225,8 +288,8 @@ else:
                 try:
                     text = voice_to_text(audio, st.session_state.language)
                     st.session_state.last_audio_id = audio_id
-                    st.session_state.chat.append({"role": "user", "content": text})
                     reply = doctor_ai(text, patient, st.session_state.language)
+                    st.session_state.chat.append({"role": "user", "content": text})
                     st.session_state.chat.append({"role": "assistant", "content": reply})
                     st.rerun()
                 except Exception as e:
@@ -234,8 +297,8 @@ else:
 
         user_text = st.chat_input("Describe your problem")
         if user_text:
-            st.session_state.chat.append({"role": "user", "content": user_text})
             reply = doctor_ai(user_text, patient, st.session_state.language)
+            st.session_state.chat.append({"role": "user", "content": user_text})
             st.session_state.chat.append({"role": "assistant", "content": reply})
             st.rerun()
 
