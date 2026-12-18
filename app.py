@@ -93,9 +93,9 @@ def voice_to_text(audio, lang):
         except OSError:
             pass
 
-# ================= PDF =================
-def create_pdf(patient, chat_messages):
-    """Build an in-memory consultation summary; this is not a medical prescription."""
+# ================= FINAL PDF =================
+def create_clinician_care_plan_pdf(patient, review, chat_messages=None):
+    """Create a detailed final document from clinician-attested decisions."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=A4,
@@ -103,12 +103,20 @@ def create_pdf(patient, chat_messages):
         topMargin=2*cm, bottomMargin=2*cm
     )
     styles = getSampleStyleSheet()
-    symptoms = [m.get("content", "") for m in (chat_messages or []) if m.get("role") == "user" and m.get("content")]
-    symptoms_text = "<br/>".join(escape(str(item)) for item in symptoms) or "Not recorded"
+    patient_messages = [
+        m.get("content", "") for m in (chat_messages or [])
+        if m.get("role") == "user" and m.get("content")
+    ]
+    symptoms_text = "<br/>".join(escape(str(item)) for item in patient_messages) or "Not recorded"
     story = [
         Paragraph("AI VIRTUAL DOCTOR — FINAL CLINICIAN-APPROVED CARE PLAN", styles["Title"]),
         Spacer(1, 8),
-        Paragraph("<b>Clinical document:</b> This document contains the care plan and any medication details entered and attested to by the clinician identified below. The software does not independently diagnose or prescribe.", styles["BodyText"]),
+        Paragraph(
+            "<b>Clinical document:</b> This document records the care plan and any medication "
+            "details entered and attested to by the clinician identified below. The software "
+            "does not independently diagnose or prescribe.",
+            styles["BodyText"]
+        ),
         Spacer(1, 12),
         Paragraph("Patient Details", styles["Heading2"]),
         Paragraph(
@@ -164,11 +172,17 @@ def create_pdf(patient, chat_messages):
             styles["BodyText"]
         ),
         Spacer(1, 12),
-        Paragraph("The clinician is responsible for verifying the patient identity, history, allergies, assessment, medication choice, dose, contraindications, and applicable requirements before issuing this document. Professional credentials are not verified by this prototype.", styles["Italic"]),
+        Paragraph(
+            "The clinician is responsible for verifying patient identity, history, allergies, "
+            "assessment, medication choice, dose, contraindications, and applicable requirements. "
+            "Professional credentials are not verified by this prototype.",
+            styles["Italic"]
+        ),
     ]
     doc.build(story)
     buffer.seek(0)
     return buffer
+
 
 # ================= AI =================
 def _extract_response_text(message):
@@ -447,103 +461,75 @@ else:
         st.markdown("</div>", unsafe_allow_html=True)
 
     with st.sidebar.expander("🔒 Clinician workspace", expanded=False):
-            # ================= CLINICIAN REVIEW WORKFLOW =================
-            st.divider()
-            st.subheader("🩺 Clinician Review")
-            st.caption(
-                "AI consultation output is a draft for clinical review. No diagnosis or "
-                "prescription is issued by the AI."
-            )
-            with st.expander("Open restricted clinician workspace", expanded=False):
-                access_code = os.getenv("CLINICIAN_ACCESS_CODE")
-                if not access_code:
-                    st.warning(
-                        "Clinician review is disabled. Configure CLINICIAN_ACCESS_CODE "
-                        "in the server environment before enabling this prototype workspace."
-                    )
-                elif not st.session_state.clinician_authenticated:
-                    entered_code = st.text_input(
-                        "Clinician workspace access code", type="password",
-                        key="clinician_access_code"
-                    )
-                    if st.button("Unlock clinician workspace"):
-                        if entered_code and entered_code == access_code:
-                            st.session_state.clinician_authenticated = True
-                            st.rerun()
-                        else:
-                            st.error("Incorrect access code.")
+        st.caption("Separate clinician-only area. The patient chat remains uncluttered.")
+        access_code = os.getenv("CLINICIAN_ACCESS_CODE")
+        if not access_code:
+            st.warning("Clinician workspace is disabled. Configure CLINICIAN_ACCESS_CODE on the server.")
+        elif not st.session_state.clinician_authenticated:
+            entered_code = st.text_input("Clinician workspace access code", type="password", key="clinician_access_code")
+            if st.button("Unlock clinician workspace"):
+                if entered_code and entered_code == access_code:
+                    st.session_state.clinician_authenticated = True
+                    st.rerun()
                 else:
-                    st.success("Clinician workspace unlocked for this Streamlit session.")
-                    if st.button("Lock clinician workspace"):
-                        st.session_state.clinician_authenticated = False
-                        st.rerun()
-
-                    st.info(
-                        "Prototype limitation: this shared access code is only a basic "
-                        "demo gate, not verified clinician authentication. Do not use "
-                        "with real patient data until proper identity, authorization, "
-                        "audit logging, and secure storage are implemented."
-                    )
-                    with st.form("clinician_review_form"):
-                        clinician_name = st.text_input("Clinician full name")
-                        registration = st.text_input("Professional registration / license number")
-                        assessment = st.text_area("Clinical assessment / impression")
-                        plan = st.text_area("Treatment and care plan")
-                        st.markdown("**Medication (complete only if you, the clinician, decide to prescribe)**")
-                        medicine = st.text_input("Medicine name")
-                        dose = st.text_input("Strength / dose")
-                        frequency = st.text_input("Route / frequency")
-                        duration = st.text_input("Duration")
-                        instructions = st.text_area("Patient instructions / precautions")
-                        home_remedies = st.text_area("Home care / remedies")
-                    lifestyle = st.text_area("Lifestyle advice")
-                    warning_signs = st.text_area("Warning signs / when to seek urgent care")
-                    follow_up = st.text_area("Follow-up and escalation instructions")
-                        attestation = st.checkbox(
-                            "I am a qualified, authorized healthcare professional. I have "
-                            "reviewed the patient information and am personally responsible "
-                            "for this assessment and any medication decision."
-                        )
-                        submitted = st.form_submit_button("Approve and save clinician-reviewed care plan")
-                    if submitted:
-                        required = [clinician_name.strip(), registration.strip(), assessment.strip(), plan.strip()]
-                        if not all(required):
-                            st.error("Enter clinician identity, registration number, assessment, and care plan.")
-                        elif medicine.strip() and not all([dose.strip(), frequency.strip(), duration.strip()]):
-                            st.error("If entering a medicine, complete its strength/dose, route/frequency, and duration.")
-                        elif not medicine.strip() and any([dose.strip(), frequency.strip(), duration.strip()]):
-                            st.error("Enter a medicine name or clear the medication details.")
-                        elif not attestation:
-                            st.error("Clinician attestation is required before approval.")
-                        else:
-                            st.session_state.clinician_review = {
-                                "clinician_name": clinician_name.strip(),
-                                "registration": registration.strip(),
-                                "assessment": assessment.strip(),
-                                "plan": plan.strip(),
-                                "medicine": medicine.strip(),
-                                "dose": dose.strip(),
-                                "frequency": frequency.strip(),
-                                "duration": duration.strip(),
-                                "instructions": instructions.strip(),
-                                "follow_up": follow_up.strip(),
-                                "approved_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
-                            }
-                            st.success("Clinician-reviewed care plan saved for this session.")
-                        st.rerun()
-
-                    if st.session_state.clinician_review:
-                        review = st.session_state.clinician_review
-                        st.markdown("#### Saved clinician-reviewed care plan")
-                        st.write(f"**Clinician:** {review['clinician_name']}")
-                        st.write(f"**Registration (self-reported):** {review['registration']}")
-                        st.write(f"**Approved at:** {review['approved_at']}")
-                        care_plan_pdf = create_clinician_care_plan_pdf(patient, review)
-                        st.download_button(
-                            "⬇ Download Clinician-Reviewed Care Plan (PDF)",
-                            data=care_plan_pdf.getvalue(),
-                            file_name="Clinician_Reviewed_Care_Plan.pdf",
-                            mime="application/pdf",
-                            key="download_clinician_care_plan"
-                        )
-
+                    st.error("Incorrect access code.")
+        else:
+            st.success("Clinician workspace unlocked for this session.")
+            if st.button("Lock clinician workspace"):
+                st.session_state.clinician_authenticated = False
+                st.rerun()
+            st.warning(
+                "Prototype limitation: this shared code does not verify clinician identity or registration. "
+                "Do not use this prototype for real patient care."
+            )
+            with st.form("clinician_review_form"):
+                clinician_name = st.text_input("Clinician full name")
+                registration = st.text_input("Professional registration / license number")
+                assessment = st.text_area("Clinical assessment / impression")
+                plan = st.text_area("Treatment and care plan")
+                st.markdown("**Medication — enter only a decision you have independently made as the clinician**")
+                medicine = st.text_input("Medicine name")
+                dose = st.text_input("Strength / dose")
+                frequency = st.text_input("Route / frequency")
+                duration = st.text_input("Duration")
+                instructions = st.text_area("Patient instructions / precautions")
+                home_remedies = st.text_area("Home care / remedies")
+                lifestyle = st.text_area("Lifestyle advice")
+                warning_signs = st.text_area("Warning signs / when to seek urgent care")
+                follow_up = st.text_area("Follow-up and escalation instructions")
+                attestation = st.checkbox(
+                    "I am a qualified, authorized healthcare professional. I reviewed the patient "
+                    "information and take responsibility for this assessment and any medication decision."
+                )
+                submitted = st.form_submit_button("Approve final care plan")
+            if submitted:
+                required = [clinician_name.strip(), registration.strip(), assessment.strip(), plan.strip()]
+                if not all(required):
+                    st.error("Enter clinician identity, registration number, assessment, and care plan.")
+                elif medicine.strip() and not all([dose.strip(), frequency.strip(), duration.strip()]):
+                    st.error("If entering a medicine, complete its strength/dose, route/frequency, and duration.")
+                elif not medicine.strip() and any([dose.strip(), frequency.strip(), duration.strip()]):
+                    st.error("Enter a medicine name or clear the medication details.")
+                elif not attestation:
+                    st.error("Clinician attestation is required before approval.")
+                else:
+                    st.session_state.clinician_review = {
+                        "clinician_name": clinician_name.strip(),
+                        "registration": registration.strip(),
+                        "assessment": assessment.strip(),
+                        "plan": plan.strip(),
+                        "medicine": medicine.strip(),
+                        "dose": dose.strip(),
+                        "frequency": frequency.strip(),
+                        "duration": duration.strip(),
+                        "instructions": instructions.strip(),
+                        "home_remedies": home_remedies.strip(),
+                        "lifestyle": lifestyle.strip(),
+                        "warning_signs": warning_signs.strip(),
+                        "follow_up": follow_up.strip(),
+                        "approved_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
+                    }
+                    st.success("Clinician-attested care plan saved. The final PDF is now available in the consultation.")
+                    st.rerun()
+        if st.session_state.clinician_review:
+            st.caption("A clinician-attested care plan is saved for this session.")
