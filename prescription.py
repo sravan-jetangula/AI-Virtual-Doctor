@@ -125,3 +125,81 @@ def create_prescription_pdf(patient, medication_entries=""):
     doc.build(story)
     buffer.seek(0)
     return buffer
+
+
+
+def create_clinician_handoff_pdf(patient, chat_messages, safety_message):
+    """Create a concise clinician handoff for blocked urgent/emergency consultations.
+
+    This is not a prescription and intentionally contains no medication advice.
+    Only patient-authored chat messages are included as reported history.
+    """
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=A4, rightMargin=1.8 * cm, leftMargin=1.8 * cm,
+        topMargin=1.5 * cm, bottomMargin=1.5 * cm,
+    )
+    styles = getSampleStyleSheet()
+    title = ParagraphStyle(
+        "HandoffTitle", parent=styles["Title"], alignment=TA_CENTER,
+        textColor=colors.HexColor("#8B1E1E"), spaceAfter=4,
+    )
+    subtitle = ParagraphStyle(
+        "HandoffSubtitle", parent=styles["Normal"], alignment=TA_CENTER,
+        fontSize=8, textColor=colors.HexColor("#555555"),
+    )
+    body = ParagraphStyle("HandoffBody", parent=styles["BodyText"], leading=14)
+    story = [
+        Paragraph("URGENT-CARE CLINICIAN HANDOFF", title),
+        Paragraph("AI-generated summary of patient-reported information • Not a diagnosis or prescription", subtitle),
+        Spacer(1, 16),
+        Paragraph("Patient Details", styles["Heading2"]),
+    ]
+    rows = [
+        ["Name", str(patient[1] or "Not provided"), "Date", datetime.now().strftime("%d %b %Y")],
+        ["Age / Gender", f"{patient[2] if patient[2] is not None else 'Not provided'} / {patient[3] or 'Not provided'}", "Weight", f"{patient[5] or 'Not provided'} kg"],
+        ["Known allergies", str(patient[6] or "Not provided"), "Current medicines", str(patient[9] or "Not provided")],
+        ["Medical conditions", str(patient[8] or "Not provided"), "Symptom duration", str(patient[11] or "Not provided")],
+    ]
+    table = Table(rows, colWidths=[2.6*cm, 5.1*cm, 2.7*cm, 5.3*cm])
+    table.setStyle(TableStyle([
+        ("GRID", (0,0), (-1,-1), 0.4, colors.HexColor("#AAB7C4")),
+        ("BACKGROUND", (0,0), (0,-1), colors.HexColor("#EEF3F8")),
+        ("BACKGROUND", (2,0), (2,-1), colors.HexColor("#EEF3F8")),
+        ("FONTNAME", (0,0), (0,-1), "Helvetica-Bold"),
+        ("FONTNAME", (2,0), (2,-1), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,-1), 7.5),
+        ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+        ("LEFTPADDING", (0,0), (-1,-1), 5),
+        ("RIGHTPADDING", (0,0), (-1,-1), 5),
+        ("TOPPADDING", (0,0), (-1,-1), 6),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 6),
+    ]))
+    story.extend([table, Spacer(1, 14), Paragraph("Patient-reported symptoms", styles["Heading2"])])
+    patient_statements = [
+        str(item.get("content", "")).strip()
+        for item in (chat_messages or [])
+        if item.get("role") == "user" and str(item.get("content", "")).strip()
+    ]
+    if patient_statements:
+        for statement in patient_statements:
+            story.append(Paragraph("• " + escape(statement), body))
+            story.append(Spacer(1, 4))
+    else:
+        story.append(Paragraph("No symptom statements were recorded.", body))
+    story.extend([
+        Spacer(1, 12),
+        Paragraph("Safety alert", styles["Heading2"]),
+        Paragraph(escape(str(safety_message)), body),
+        Spacer(1, 12),
+        Paragraph(
+            "<b>For the treating clinician:</b> Please assess the patient in person, "
+            "verify all reported information, and determine any investigations or treatment. "
+            "This AI-generated handoff is not a diagnosis, medical clearance, or prescription. "
+            "No medicines or doses have been recommended by this application.",
+            styles["Italic"],
+        ),
+    ])
+    doc.build(story)
+    buffer.seek(0)
+    return buffer
