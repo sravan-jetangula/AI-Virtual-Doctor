@@ -107,7 +107,7 @@ def create_pdf(patient, chat_messages):
     if chat_messages:
         for message in chat_messages:
             role = "Patient" if message.get("role") == "user" else "AI Assistant"
-            safe_text = escape(str(message.get("content", ""))).replace("\\n", "<br/>")
+            safe_text = escape(str(message.get("content", ""))).replace("\n", "<br/>")
             story.append(Paragraph(f"<b>{role}:</b><br/>{safe_text}", styles["BodyText"]))
             story.append(Spacer(1, 9))
     else:
