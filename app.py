@@ -35,7 +35,7 @@ client = Groq(api_key=API_KEY)
 # Their recommended replacement is "openai/gpt-oss-20b".
 # If you ever hit a model_decommissioned / NotFoundError again, check
 # https://console.groq.com/docs/deprecations and swap the model string below.
-GROQ_MODEL = "openai/gpt-oss-20b"
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 # ================= DATABASE =================
 conn = sqlite3.connect("patients.db", check_same_thread=False)
