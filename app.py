@@ -77,15 +77,21 @@ st.session_state.setdefault("clinician_review", None)
 # ================= VOICE =================
 def voice_to_text(audio, lang):
     r = sr.Recognizer()
-    with tempfile.NamedTemporaryFile(delete=False) as f:
-        f.write(audio.read())
-        path = f.name
-    with sr.AudioFile(path) as src:
-        data = r.record(src)
-    return r.recognize_google(
-        data,
-        language={"English":"en-IN","Hindi":"hi-IN","Telugu":"te-IN"}.get(lang,"en-IN")
-    )
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as temp_audio:
+        temp_audio.write(audio.getvalue())
+        path = temp_audio.name
+    try:
+        with sr.AudioFile(path) as src:
+            data = r.record(src)
+        return r.recognize_google(
+            data,
+            language={"English":"en-IN","Hindi":"hi-IN","Telugu":"te-IN"}.get(lang,"en-IN")
+        )
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 # ================= PDF =================
 def create_pdf(patient, chat_messages):
@@ -426,8 +432,17 @@ else:
             st.chat_message(m["role"]).write(m["content"])
 
         with st.expander("🎤 Voice / 📎 Reports", expanded=False):
-            audio = st.audio_input(" ")
-            st.file_uploader(" ", accept_multiple_files=True)
+            audio = st.audio_input("Record a voice message")
+            uploaded_reports = st.file_uploader(
+                "Attach reports (PDF / JPG / PNG — not yet analyzed by AI)",
+                type=["pdf", "jpg", "jpeg", "png"],
+                accept_multiple_files=True,
+            )
+            if uploaded_reports:
+                st.info(
+                    f"{len(uploaded_reports)} file(s) selected. This prototype does not "
+                    "read, analyze, or retain these report attachments."
+                )
 
         if audio:
             audio_id = str(audio)
