@@ -530,6 +530,7 @@ else:
                                 "approved_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
                             }
                             st.success("Clinician-reviewed care plan saved for this session.")
+                        st.rerun()
 
                     if st.session_state.clinician_review:
                         review = st.session_state.clinician_review
