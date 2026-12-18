@@ -71,7 +71,7 @@ def assess_safety(text: str, age: int | None = None) -> TriageResult:
 
     urgent = _matches(normalized, _URGENT_PATTERNS)
     fever = re.search(r"\b(fever|temperature|high temp|बुखार|జ్వరం)\b", normalized, re.I)
-    high_temp = re.search(r"\b(103\s?°?\s?f|39\.4\s?°?\s?c|104\s?°?\s?f|40\s?°?\s?c)\b", normalized, re.I)
+    high_temp = re.search(r"\b(103\s?(?:°?\s?f|degrees?(?:\s*f)?)|39\.4\s?°?\s?c|104\s?°?\s?f|40\s?°?\s?c)\b", normalized, re.I)
     prolonged_fever = fever and re.search(r"\b(5|five|6|six|7|seven)\s?(days|दिन|రోజులు)\b", normalized, re.I)
 
     if age is not None and 0 <= age < 1:
