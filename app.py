@@ -557,6 +557,10 @@ else:
                     required = [clinician_name.strip(), registration.strip(), assessment.strip(), plan.strip()]
                     if not all(required):
                         st.error("Enter clinician identity, registration number, assessment, and care plan.")
+                    elif medicine.strip() and not all([dose.strip(), frequency.strip(), duration.strip()]):
+                        st.error("If entering a medicine, complete its strength/dose, route/frequency, and duration.")
+                    elif not medicine.strip() and any([dose.strip(), frequency.strip(), duration.strip()]):
+                        st.error("Enter a medicine name or clear the medication details.")
                     elif not attestation:
                         st.error("Clinician attestation is required before approval.")
                     else:
