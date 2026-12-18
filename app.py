@@ -9,6 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from datetime import datetime
 from clinical_safety import assess_safety, TriageLevel
+from prescription import intake_readiness, create_prescription_pdf
 
 # ================= PAGE CONFIG =================
 st.set_page_config(page_title="AI Virtual Doctor", page_icon="🩺", layout="wide")
@@ -94,74 +95,6 @@ def voice_to_text(audio, lang):
             os.unlink(path)
         except OSError:
             pass
-
-# ================= FINAL CONSULTATION REPORT PDF =================
-def create_final_report_pdf(patient, report_text, chat_messages=None):
-    """Create a detailed patient-facing consultation report after the patient finishes."""
-    buffer = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buffer, pagesize=A4,
-        rightMargin=2*cm, leftMargin=2*cm,
-        topMargin=1.7*cm, bottomMargin=1.7*cm
-    )
-    styles = getSampleStyleSheet()
-    transcript = [
-        f"{'Patient' if m.get('role') == 'user' else 'Assistant'}: {m.get('content', '')}"
-        for m in (chat_messages or []) if m.get("content")
-    ]
-    transcript_text = "<br/><br/>".join(escape(str(item)) for item in transcript) or "No consultation messages recorded."
-    story = [
-        Paragraph("PATIENT CONSULTATION & CARE PLAN REPORT", styles["Title"]),
-        Spacer(1, 8),
-        Paragraph(
-            "<b>Important:</b> This AI-generated report summarizes the consultation. "
-            "It is not a diagnosis or a valid prescription. Medication selection and "
-            "dosage must be decided by a qualified clinician after examining the patient.",
-            styles["BodyText"]
-        ),
-        Spacer(1, 12),
-        Paragraph("Patient Details", styles["Heading2"]),
-        Paragraph(
-            f"Patient name: {escape(str(patient[1] or 'Not provided'))}<br/>"
-            f"Contact number: {escape(str(patient[4] or 'Not provided'))}<br/>"
-            f"Age: {escape(str(patient[2] if patient[2] is not None else 'Not provided'))}<br/>"
-            f"Sex / gender: {escape(str(patient[3] or 'Not provided'))}<br/>"
-            f"Weight: {escape(str(patient[5] or 'Not provided'))} kg<br/>"
-            f"Known allergies: {escape(str(patient[6] or 'Not provided'))}<br/>"
-            f"Medical conditions: {escape(str(patient[8] or 'Not provided'))}<br/>"
-            f"Current medicines: {escape(str(patient[9] or 'Not provided'))}<br/>"
-            f"Past surgeries: {escape(str(patient[10] or 'Not provided'))}<br/>"
-            f"Consultation duration at registration: {escape(str(patient[11] or 'Not provided'))}<br/>"
-            f"Report generated: {datetime.now().strftime('%d %b %Y, %I:%M %p')}",
-            styles["BodyText"]
-        ),
-        Spacer(1, 12),
-        Paragraph("Consultation Summary and Care Guidance", styles["Heading2"]),
-        Paragraph(escape(str(report_text or "Summary could not be generated. See consultation transcript below.")).replace("\n", "<br/>"), styles["BodyText"]),
-        Spacer(1, 12),
-        Paragraph("Medication / Prescription", styles["Heading2"]),
-        Paragraph(
-            "No medication or dosage has been prescribed by this AI system. "
-            "A qualified clinician must determine whether medication is appropriate, "
-            "and select the medicine, dose, route, frequency, duration, and precautions "
-            "after reviewing the patient's age, weight, allergies, medical history, "
-            "current medicines, and clinical examination.",
-            styles["BodyText"]
-        ),
-        Spacer(1, 12),
-        Paragraph("Consultation Transcript", styles["Heading2"]),
-        Paragraph(transcript_text, styles["BodyText"]),
-        Spacer(1, 10),
-        Paragraph(
-            "This prototype may miss warning signs or misunderstand patient statements. "
-            "Do not delay urgent medical care while using this application.",
-            styles["Italic"]
-        ),
-    ]
-    doc.build(story)
-    buffer.seek(0)
-    return buffer
-
 
 # ================= AI =================
 def _extract_response_text(message):
@@ -444,66 +377,61 @@ else:
             st.session_state.chat.append({"role": "assistant", "content": reply})
             st.rerun()
 
+        # The download action stays hidden until the patient history is complete,
+        # the safety gate permits routine completion, and the patient confirms the recap.
+        ready, missing_items, intake_warning = intake_readiness(patient, st.session_state.chat)
         if not st.session_state.consultation_complete:
-            if st.button("Finish consultation & generate final report", type="primary"):
-                history = "\n".join(
-                    f"{'Patient' if m['role'] == 'user' else 'Assistant'}: {m['content']}"
-                    for m in st.session_state.chat
+            if ready:
+                st.success("Required patient details and symptom history have been collected.")
+                st.caption("The PDF contains only patient details and medication entries supplied by a qualified clinician. The AI does not select medicines or doses.")
+                medication_entries = st.text_area(
+                    "Clinician-authorized medication entries",
+                    placeholder="Enter medicine, strength, dose, route, frequency and duration exactly as supplied by the treating clinician.",
+                    help="Do not ask the AI to choose medicines or doses. Leave blank if no clinician-authorized medication entries are available.",
+                    key="authorized_medication_entries",
                 )
-                try:
-                    final_response = client.chat.completions.create(
-                        model=GROQ_MODEL,
-                        messages=[
-                            {
-                                "role": "system",
-                                "content": (
-                                    "Create a detailed, patient-friendly consultation report in "
-                                    f"{st.session_state.language}. Summarize reported symptoms, "
-                                    "duration, relevant positive and negative answers, risk factors, "
-                                    "and recommended next steps. Use headings: Symptoms & History; "
-                                    "Clinical Summary (not a diagnosis); Care & Self-care Guidance; "
-                                    "Warning Signs; Follow-up. Keep the chat concise but make this "
-                                    "report detailed and readable. Do not prescribe, name a medicine "
-                                    "as a treatment recommendation, or provide any medication dose. "
-                                    "State that a clinician must decide medicines and dosage. Do not "
-                                    "invent facts; mark unknown details as not provided."
-                                )
-                            },
-                            {
-                                "role": "user",
-                                "content": (
-                                    f"Patient age: {patient[2]}; sex: {patient[3]}; weight: {patient[5]} kg; "
-                                    f"allergies: {patient[6]}; conditions: {patient[8]}; "
-                                    f"current medicines: {patient[9]}; past surgeries: {patient[10]}. "
-                                    f"Consultation transcript:\n{history}"
-                                )
-                            }
-                        ],
-                        temperature=0.15,
-                        max_tokens=1200
-                    )
-                    st.session_state.final_report_text = _extract_response_text(final_response.choices[0].message)
-                except Exception:
-                    st.session_state.final_report_text = (
-                        "The AI summary service was unavailable. The full conversation transcript "
-                        "is included below for review."
-                    )
-                st.session_state.consultation_complete = True
-                st.rerun()
+                clinician_confirmation = st.checkbox(
+                    "I confirm these medication instructions, if entered, were supplied or checked by a qualified clinician.",
+                    key="clinician_medication_confirmation",
+                )
+                patient_confirmation = st.checkbox(
+                    "I confirm that the patient details, symptoms, allergies and medical history above are complete and accurate.",
+                    key="patient_intake_confirmation",
+                )
+                if patient_confirmation and (not medication_entries.strip() or clinician_confirmation):
+                    if st.button("Finish consultation & prepare prescription PDF", type="primary"):
+                        if medication_entries.strip() and not clinician_confirmation:
+                            st.error("Confirm that medication entries were supplied or checked by a qualified clinician.")
+                        else:
+                            st.session_state.final_rx = medication_entries.strip()
+                            st.session_state.consultation_complete = True
+                            st.rerun()
+                else:
+                    st.caption("Confirm the patient information. If you enter medicines, clinician confirmation is also required.")
+            else:
+                st.info("Prescription download will become available after the required intake is complete.")
+                if missing_items:
+                    st.write("Still needed:")
+                    for item in missing_items:
+                        st.write(f"• {item}")
+                if intake_warning:
+                    st.warning(intake_warning)
         else:
-            st.success("Consultation completed. Your final report is ready.")
-            final_pdf = create_final_report_pdf(
-                patient, st.session_state.final_report_text, st.session_state.chat
-            )
+            st.success("Prescription-style educational PDF is ready.")
+            final_pdf = create_prescription_pdf(patient, st.session_state.final_rx)
             st.download_button(
-                "⬇ Download Final Consultation Report (PDF)",
+                "⬇ Download Prescription (PDF)",
                 data=final_pdf.getvalue(),
-                file_name="Patient_Consultation_Report.pdf",
+                file_name="AI_Virtual_Doctor_Prescription.pdf",
                 mime="application/pdf",
-                key="download_final_consultation_report"
+                key="download_prescription_pdf"
             )
             if st.button("Start a new consultation"):
-                for key in ("chat", "final_rx", "pid", "language", "consultation_complete", "final_report_text", "last_audio_id"):
+                for key in (
+                    "chat", "final_rx", "pid", "language", "consultation_complete",
+                    "final_report_text", "last_audio_id", "authorized_medication_entries",
+                    "clinician_medication_confirmation", "patient_intake_confirmation",
+                ):
                     st.session_state.pop(key, None)
                 st.session_state.chat = []
                 st.session_state.consultation_complete = False
@@ -512,4 +440,3 @@ else:
                 st.rerun()
 
         st.markdown("</div>", unsafe_allow_html=True)
-
