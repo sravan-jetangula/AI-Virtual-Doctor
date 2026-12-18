@@ -32,7 +32,7 @@ The application helps collect patient-provided information, conducts an adaptive
 
 ## Report uploads and voice privacy
 
-The report attachment control is currently a UI placeholder. Selected PDF/image files are not parsed, analyzed, uploaded to the AI provider, or retained by the app. Do not assume the AI has reviewed an attached report.
+The report attachment control is currently a UI placeholder. Selected PDF/image files are not parsed, analyzed, sent to the AI provider, or saved to the patient database. Uploaded bytes may remain temporarily in the Streamlit session while the page is open. Do not assume the AI has reviewed an attached report.
 
 Voice recordings are written temporarily for speech recognition and deleted after processing. Speech recognition uses Google's online recognition service, so audio is not processed entirely locally.
 
