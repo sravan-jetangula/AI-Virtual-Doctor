@@ -288,6 +288,17 @@ elif st.session_state.page == "register":
         if not name.strip():
             st.error("Please enter the patient's name.")
             st.stop()
+        required_profile = {
+            "Weight": weight,
+            "Known allergies (enter 'None known' if applicable)": allergy,
+            "Medical conditions (enter 'None' if applicable)": medical_conditions,
+            "Current medicines (enter 'None' if applicable)": current_medications,
+            "Symptom duration": symptom_duration,
+        }
+        missing_profile = [label for label, value in required_profile.items() if not str(value or "").strip()]
+        if missing_profile:
+            st.error("Please complete these fields. Enter 'None' or 'None known' when they do not apply: " + ", ".join(missing_profile))
+            st.stop()
         pid = str(uuid.uuid4())[:8]
         c.execute(
             """INSERT INTO patients
@@ -344,40 +355,41 @@ else:
         for m in st.session_state.chat:
             st.chat_message(m["role"]).write(m["content"])
 
-        with st.expander("🎤 Voice / 📎 Reports", expanded=False):
-            audio = st.audio_input("Record a voice message")
-            uploaded_reports = st.file_uploader(
-                "Attach reports (PDF / JPG / PNG — not yet analyzed by AI)",
-                type=["pdf", "jpg", "jpeg", "png"],
-                accept_multiple_files=True,
-            )
-            if uploaded_reports:
-                st.info(
-                    f"{len(uploaded_reports)} file(s) selected. This prototype does not "
-                    "read, analyze, or save these report attachments to the patient record."
+        if not st.session_state.consultation_complete:
+            with st.expander("🎤 Voice / 📎 Reports", expanded=False):
+                audio = st.audio_input("Record a voice message")
+                uploaded_reports = st.file_uploader(
+                    "Attach reports (PDF / JPG / PNG — not yet analyzed by AI)",
+                    type=["pdf", "jpg", "jpeg", "png"],
+                    accept_multiple_files=True,
                 )
-
-        if audio:
-            audio_id = str(audio)
-            if audio_id != st.session_state.last_audio_id:
-                try:
-                    text = voice_to_text(audio, st.session_state.language)
-                    st.session_state.last_audio_id = audio_id
-                    reply = doctor_ai(text, patient, st.session_state.language)
-                    st.session_state.chat.append({"role": "user", "content": text})
-                    st.session_state.chat.append({"role": "assistant", "content": reply})
-                    st.rerun()
-                except Exception as e:
-                    st.warning(f"Voice unclear: {e}")
-
-        user_text = st.chat_input("Describe your problem")
-        if user_text:
-            reply = doctor_ai(user_text, patient, st.session_state.language)
-            st.session_state.chat.append({"role": "user", "content": user_text})
-            st.session_state.chat.append({"role": "assistant", "content": reply})
-            st.rerun()
-
-        # The download action stays hidden until the patient history is complete,
+                if uploaded_reports:
+                    st.info(
+                        f"{len(uploaded_reports)} file(s) selected. This prototype does not "
+                        "read, analyze, or save these report attachments to the patient record."
+                    )
+    
+            if audio:
+                audio_id = str(audio)
+                if audio_id != st.session_state.last_audio_id:
+                    try:
+                        text = voice_to_text(audio, st.session_state.language)
+                        st.session_state.last_audio_id = audio_id
+                        reply = doctor_ai(text, patient, st.session_state.language)
+                        st.session_state.chat.append({"role": "user", "content": text})
+                        st.session_state.chat.append({"role": "assistant", "content": reply})
+                        st.rerun()
+                    except Exception as e:
+                        st.warning(f"Voice unclear: {e}")
+    
+            user_text = st.chat_input("Describe your problem")
+            if user_text:
+                reply = doctor_ai(user_text, patient, st.session_state.language)
+                st.session_state.chat.append({"role": "user", "content": user_text})
+                st.session_state.chat.append({"role": "assistant", "content": reply})
+                st.rerun()
+    
+            # The download action stays hidden until the patient history is complete,
         # the safety gate permits routine completion, and the patient confirms the recap.
         ready, missing_items, intake_warning = intake_readiness(patient, st.session_state.chat)
         if not st.session_state.consultation_complete:
