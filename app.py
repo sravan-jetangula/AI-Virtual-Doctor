@@ -360,7 +360,7 @@ elif st.session_state.page == "register":
     st.header("📝 Patient Registration")
 
     name = st.text_input("Name")
-    age = st.number_input("Age", 1, 120)
+    age = st.number_input("Age in completed years (enter 0 if under 1 year)", 0, 120, value=18)
     gender = st.selectbox("Gender", ["Male", "Female"])
     phone = st.text_input("Phone")
     weight = st.text_input("Weight (kg)")
