@@ -9,6 +9,8 @@ The application helps collect patient-provided information, conducts an adaptive
 ## Implemented features
 
 - Patient registration with age, gender, contact, weight, known allergies, existing medical conditions, current medicines/supplements, past surgeries, and symptom duration.
+- Explicit registration consent explaining that consultation text/health context is sent to Groq and voice audio is sent to Google's speech-recognition service.
+- Direct patient name and phone number are not included in the Groq prompt.
 - Backward-compatible SQLite schema migration for the additional history fields.
 - Adaptive Groq-powered consultation chat with one focused follow-up question at a time.
 - Patient-provided history is passed to the assistant as context; missing fields are explicitly treated as unknown.
@@ -34,7 +36,7 @@ The application helps collect patient-provided information, conducts an adaptive
 
 The report attachment control is currently a UI placeholder. Selected PDF/image files are not parsed, analyzed, sent to the AI provider, or saved to the patient database. Uploaded bytes may remain temporarily in the Streamlit session while the page is open. Do not assume the AI has reviewed an attached report.
 
-Voice recordings are written temporarily for speech recognition and deleted after processing. Speech recognition uses Google's online recognition service, so audio is not processed entirely locally.
+Voice recordings are written temporarily for speech recognition and deleted after processing. Speech recognition uses Google's online recognition service, so audio is not processed entirely locally. Consultation text and relevant health-history fields are sent to Groq for generation. The registration consent notice explains this data flow. Do not use this prototype with real patient data until privacy, security, consent, and legal requirements have been professionally reviewed.
 
 ## Setup (Windows PowerShell)
 
