@@ -452,7 +452,7 @@ else:
             if uploaded_reports:
                 st.info(
                     f"{len(uploaded_reports)} file(s) selected. This prototype does not "
-                    "read, analyze, or retain these report attachments."
+                    "read, analyze, or save these report attachments to the patient record."
                 )
 
         if audio:
