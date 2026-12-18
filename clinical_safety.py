@@ -32,7 +32,7 @@ _EMERGENCY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("chest pain", re.compile(r"\b(chest pain|chest pressure|severe chest tightness|सीने में दर्द|ఛాతి నొప్పి)\b", re.I)),
     ("stroke warning signs", re.compile(r"\b(face droop|facial droop|one[- ]sided weakness|slurred speech|sudden weakness|अचानक कमजोरी|ముఖం వంకర)\b", re.I)),
     ("loss of consciousness or seizure", re.compile(r"\b(unconscious|lost consciousness|not waking|cannot wake|seizure|convulsion|बेहोश|అపస్మారక)\b", re.I)),
-    ("other emergency warning signs", re.compile(r"\\b(blue lips|bluish lips|severe dehydration|stiff neck|new confusion|sudden confusion|unable to wake)\\b", re.I)),
+    ("other emergency warning signs", re.compile(r"\b(blue lips|bluish lips|severe dehydration|stiff neck|new confusion|sudden confusion|unable to wake)\b", re.I)),
     ("severe allergic reaction", re.compile(r"\b(throat swelling|tongue swelling|anaphylaxis|swelling with difficulty breathing)\b", re.I)),
     ("severe bleeding", re.compile(r"\b(uncontrolled bleeding|bleeding won't stop|vomiting blood|大量出血)\b", re.I)),
     ("self-harm emergency", re.compile(r"\b(suicidal right now|going to kill myself|overdose on purpose|hurt myself now)\b", re.I)),
