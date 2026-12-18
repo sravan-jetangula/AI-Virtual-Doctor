@@ -9,7 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from datetime import datetime
 from clinical_safety import assess_safety, TriageLevel
-from prescription import intake_readiness, create_prescription_pdf
+from prescription import intake_readiness, create_prescription_pdf, create_clinician_handoff_pdf
 
 # ================= PAGE CONFIG =================
 st.set_page_config(page_title="AI Virtual Doctor", page_icon="🩺", layout="wide")
@@ -421,13 +421,27 @@ else:
                 else:
                     st.caption("Confirm the patient information. If you enter medicines, clinician confirmation is also required.")
             else:
-                st.info("Prescription download will become available after the required intake is complete.")
-                if missing_items:
-                    st.write("Still needed:")
-                    for item in missing_items:
-                        st.write(f"• {item}")
                 if intake_warning:
+                    st.error("Prescription preparation is blocked because this conversation contains a possible urgent or emergency warning sign.")
                     st.warning(intake_warning)
+                    st.caption(
+                        "For safety, this app will not generate or suggest medicines for this consultation. "
+                        "Please seek the in-person care recommended above."
+                    )
+                    handoff_pdf = create_clinician_handoff_pdf(patient, st.session_state.chat, intake_warning)
+                    st.download_button(
+                        "⬇ Download urgent-care handoff PDF",
+                        data=handoff_pdf.getvalue(),
+                        file_name="AI_Virtual_Doctor_Urgent_Care_Handoff.pdf",
+                        mime="application/pdf",
+                        key="download_urgent_handoff_pdf",
+                    )
+                else:
+                    st.info("Prescription-style document preparation will become available after the required intake is complete.")
+                    if missing_items:
+                        st.write("Still needed:")
+                        for item in missing_items:
+                            st.write(f"• {item}")
         else:
             st.success("Prescription-style educational PDF is ready.")
             final_pdf = create_prescription_pdf(patient, st.session_state.final_rx)
