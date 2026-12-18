@@ -360,6 +360,54 @@ else:
             st.write(f"**Allergy:** {patient[6]}")
             st.write(f"**Language:** {patient[7]}")
     
+            st.markdown("</div>", unsafe_allow_html=True)
+
+
+
+    with right:
+        st.markdown("<div class='chat-card'>", unsafe_allow_html=True)
+        st.subheader("💬 Doctor Consultation")
+
+        for m in st.session_state.chat:
+            st.chat_message(m["role"]).write(m["content"])
+
+        with st.expander("🎤 Voice / 📎 Reports", expanded=False):
+            audio = st.audio_input(" ")
+            st.file_uploader(" ", accept_multiple_files=True)
+
+        if audio:
+            audio_id = str(audio)
+            if audio_id != st.session_state.last_audio_id:
+                try:
+                    text = voice_to_text(audio, st.session_state.language)
+                    st.session_state.last_audio_id = audio_id
+                    reply = doctor_ai(text, patient, st.session_state.language)
+                    st.session_state.chat.append({"role": "user", "content": text})
+                    st.session_state.chat.append({"role": "assistant", "content": reply})
+                    st.rerun()
+                except Exception as e:
+                    st.warning(f"Voice unclear: {e}")
+
+        user_text = st.chat_input("Describe your problem")
+        if user_text:
+            reply = doctor_ai(user_text, patient, st.session_state.language)
+            st.session_state.chat.append({"role": "user", "content": user_text})
+            st.session_state.chat.append({"role": "assistant", "content": reply})
+            st.rerun()
+
+        # Download a safe consultation summary after at least one exchange.
+        if st.session_state.chat:
+            pdf_buffer = create_pdf(patient, st.session_state.chat)
+            st.download_button(
+                "⬇ Download Consultation Summary (PDF)",
+                data=pdf_buffer.getvalue(),
+                file_name="Consultation_Summary.pdf",
+                mime="application/pdf",
+                key="download_consultation_summary"
+            )
+
+        st.markdown("</div>", unsafe_allow_html=True)
+
         # ================= CLINICIAN REVIEW WORKFLOW =================
         st.divider()
         st.subheader("🩺 Clinician Review")
@@ -451,48 +499,4 @@ else:
                         mime="application/pdf",
                         key="download_clinician_care_plan"
                     )
-        st.markdown("</div>", unsafe_allow_html=True)
 
-    with right:
-        st.markdown("<div class='chat-card'>", unsafe_allow_html=True)
-        st.subheader("💬 Doctor Consultation")
-
-        for m in st.session_state.chat:
-            st.chat_message(m["role"]).write(m["content"])
-
-        with st.expander("🎤 Voice / 📎 Reports", expanded=False):
-            audio = st.audio_input(" ")
-            st.file_uploader(" ", accept_multiple_files=True)
-
-        if audio:
-            audio_id = str(audio)
-            if audio_id != st.session_state.last_audio_id:
-                try:
-                    text = voice_to_text(audio, st.session_state.language)
-                    st.session_state.last_audio_id = audio_id
-                    reply = doctor_ai(text, patient, st.session_state.language)
-                    st.session_state.chat.append({"role": "user", "content": text})
-                    st.session_state.chat.append({"role": "assistant", "content": reply})
-                    st.rerun()
-                except Exception as e:
-                    st.warning(f"Voice unclear: {e}")
-
-        user_text = st.chat_input("Describe your problem")
-        if user_text:
-            reply = doctor_ai(user_text, patient, st.session_state.language)
-            st.session_state.chat.append({"role": "user", "content": user_text})
-            st.session_state.chat.append({"role": "assistant", "content": reply})
-            st.rerun()
-
-        # Download a safe consultation summary after at least one exchange.
-        if st.session_state.chat:
-            pdf_buffer = create_pdf(patient, st.session_state.chat)
-            st.download_button(
-                "⬇ Download Consultation Summary (PDF)",
-                data=pdf_buffer.getvalue(),
-                file_name="Consultation_Summary.pdf",
-                mime="application/pdf",
-                key="download_consultation_summary"
-            )
-
-        st.markdown("</div>", unsafe_allow_html=True)
