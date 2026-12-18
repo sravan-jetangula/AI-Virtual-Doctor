@@ -43,6 +43,19 @@ def intake_readiness(patient, chat_messages):
         if result.level in (TriageLevel.EMERGENCY, TriageLevel.URGENT):
             warning = result.patient_message
             break
+    # Also block when the assistant already escalated an affirmative answer
+    # (for example, a "yes" to a breathing-difficulty question).
+    for item in (chat_messages or []):
+        if item.get("role") == "assistant":
+            reply = str(item.get("content", "")).lower()
+            if any(term in reply for term in (
+                "emergency medical care now",
+                "urgent in-person medical assessment",
+                "prompt in-person medical assessment",
+                "call emergency services",
+            )):
+                warning = str(item.get("content", ""))
+                break
     if warning:
         return False, missing, warning + " Prescription preparation is disabled for this consultation."
     return not missing, missing, warning
