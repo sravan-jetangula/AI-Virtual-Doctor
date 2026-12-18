@@ -73,6 +73,8 @@ st.session_state.setdefault("show_patient", True)
 st.session_state.setdefault("last_audio_id", None)
 st.session_state.setdefault("clinician_authenticated", False)
 st.session_state.setdefault("clinician_review", None)
+st.session_state.setdefault("consultation_complete", False)
+st.session_state.setdefault("final_report_text", "")
 
 # ================= VOICE =================
 def voice_to_text(audio, lang):
@@ -93,89 +95,66 @@ def voice_to_text(audio, lang):
         except OSError:
             pass
 
-# ================= FINAL PDF =================
-def create_clinician_care_plan_pdf(patient, review, chat_messages=None):
-    """Create a detailed final document from clinician-attested decisions."""
+# ================= FINAL CONSULTATION REPORT PDF =================
+def create_final_report_pdf(patient, report_text, chat_messages=None):
+    """Create a detailed patient-facing consultation report after the patient finishes."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=A4,
         rightMargin=2*cm, leftMargin=2*cm,
-        topMargin=2*cm, bottomMargin=2*cm
+        topMargin=1.7*cm, bottomMargin=1.7*cm
     )
     styles = getSampleStyleSheet()
-    patient_messages = [
-        m.get("content", "") for m in (chat_messages or [])
-        if m.get("role") == "user" and m.get("content")
+    transcript = [
+        f"{'Patient' if m.get('role') == 'user' else 'Assistant'}: {m.get('content', '')}"
+        for m in (chat_messages or []) if m.get("content")
     ]
-    symptoms_text = "<br/>".join(escape(str(item)) for item in patient_messages) or "Not recorded"
+    transcript_text = "<br/><br/>".join(escape(str(item)) for item in transcript) or "No consultation messages recorded."
     story = [
-        Paragraph("AI VIRTUAL DOCTOR — FINAL CLINICIAN-APPROVED CARE PLAN", styles["Title"]),
+        Paragraph("PATIENT CONSULTATION & CARE PLAN REPORT", styles["Title"]),
         Spacer(1, 8),
         Paragraph(
-            "<b>Clinical document:</b> This document records the care plan and any medication "
-            "details entered and attested to by the clinician identified below. The software "
-            "does not independently diagnose or prescribe.",
+            "<b>Important:</b> This AI-generated report summarizes the consultation. "
+            "It is not a diagnosis or a valid prescription. Medication selection and "
+            "dosage must be decided by a qualified clinician after examining the patient.",
             styles["BodyText"]
         ),
         Spacer(1, 12),
         Paragraph("Patient Details", styles["Heading2"]),
         Paragraph(
-            f"Name: {escape(str(patient[1] or 'Not provided'))}<br/>"
+            f"Patient name: {escape(str(patient[1] or 'Not provided'))}<br/>"
             f"Contact number: {escape(str(patient[4] or 'Not provided'))}<br/>"
             f"Age: {escape(str(patient[2] if patient[2] is not None else 'Not provided'))}<br/>"
-            f"Sex / Gender: {escape(str(patient[3] or 'Not provided'))}<br/>"
+            f"Sex / gender: {escape(str(patient[3] or 'Not provided'))}<br/>"
             f"Weight: {escape(str(patient[5] or 'Not provided'))} kg<br/>"
             f"Known allergies: {escape(str(patient[6] or 'Not provided'))}<br/>"
             f"Medical conditions: {escape(str(patient[8] or 'Not provided'))}<br/>"
             f"Current medicines: {escape(str(patient[9] or 'Not provided'))}<br/>"
             f"Past surgeries: {escape(str(patient[10] or 'Not provided'))}<br/>"
-            f"Consultation date: {datetime.now().strftime('%d %b %Y, %I:%M %p')}",
+            f"Consultation duration at registration: {escape(str(patient[11] or 'Not provided'))}<br/>"
+            f"Report generated: {datetime.now().strftime('%d %b %Y, %I:%M %p')}",
             styles["BodyText"]
         ),
         Spacer(1, 12),
-        Paragraph("Symptoms and Patient History", styles["Heading2"]),
-        Paragraph(symptoms_text, styles["BodyText"]),
-        Spacer(1, 10),
-        Paragraph("Clinical Assessment / Impression", styles["Heading2"]),
-        Paragraph(escape(str(review.get("assessment", "Not entered"))).replace("\\n", "<br/>"), styles["BodyText"]),
-        Spacer(1, 10),
-        Paragraph("Treatment and Care Plan", styles["Heading2"]),
-        Paragraph(escape(str(review.get("plan", "Not entered"))).replace("\\n", "<br/>"), styles["BodyText"]),
-        Spacer(1, 10),
-        Paragraph("Medication Details — Clinician Authorized", styles["Heading2"]),
+        Paragraph("Consultation Summary and Care Guidance", styles["Heading2"]),
+        Paragraph(escape(str(report_text or "Summary could not be generated. See consultation transcript below.")).replace("\n", "<br/>"), styles["BodyText"]),
+        Spacer(1, 12),
+        Paragraph("Medication / Prescription", styles["Heading2"]),
         Paragraph(
-            f"Medicine: {escape(str(review.get('medicine') or 'No medicine prescribed'))}<br/>"
-            f"Strength / dose: {escape(str(review.get('dose') or 'Not applicable'))}<br/>"
-            f"Route / frequency: {escape(str(review.get('frequency') or 'Not applicable'))}<br/>"
-            f"Duration: {escape(str(review.get('duration') or 'Not applicable'))}<br/>"
-            f"Instructions: {escape(str(review.get('instructions') or 'None entered'))}",
-            styles["BodyText"]
-        ),
-        Spacer(1, 10),
-        Paragraph("Home Care and Precautions", styles["Heading2"]),
-        Paragraph(escape(str(review.get("home_remedies") or "Not entered")).replace("\\n", "<br/>"), styles["BodyText"]),
-        Spacer(1, 8),
-        Paragraph("Lifestyle Advice", styles["Heading2"]),
-        Paragraph(escape(str(review.get("lifestyle") or "Not entered")).replace("\\n", "<br/>"), styles["BodyText"]),
-        Spacer(1, 8),
-        Paragraph("Warning Signs — Seek Medical Help", styles["Heading2"]),
-        Paragraph(escape(str(review.get("warning_signs") or "Follow the warning signs discussed with your clinician.")).replace("\\n", "<br/>"), styles["BodyText"]),
-        Spacer(1, 8),
-        Paragraph("Follow-up Instructions", styles["Heading2"]),
-        Paragraph(escape(str(review.get("follow_up", "Not entered"))).replace("\\n", "<br/>"), styles["BodyText"]),
-        Spacer(1, 14),
-        Paragraph("Clinician Authorization", styles["Heading2"]),
-        Paragraph(
-            f"Clinician name: {escape(str(review.get('clinician_name', '')))}<br/>"
-            f"Registration / license number (self-reported): {escape(str(review.get('registration', '')))}<br/>"
-            f"Attested at: {escape(str(review.get('approved_at', '')))}",
+            "No medication or dosage has been prescribed by this AI system. "
+            "A qualified clinician must determine whether medication is appropriate, "
+            "and select the medicine, dose, route, frequency, duration, and precautions "
+            "after reviewing the patient's age, weight, allergies, medical history, "
+            "current medicines, and clinical examination.",
             styles["BodyText"]
         ),
         Spacer(1, 12),
+        Paragraph("Consultation Transcript", styles["Heading2"]),
+        Paragraph(transcript_text, styles["BodyText"]),
+        Spacer(1, 10),
         Paragraph(
-            "The clinician is responsible for verifying patient identity, history, allergies, "
-            "assessment, medication choice, dose, contraindications, and applicable requirements. "
-            "Professional credentials are not verified by this prototype.",
+            "This prototype may miss warning signs or misunderstand patient statements. "
+            "Do not delay urgent medical care while using this application.",
             styles["Italic"]
         ),
     ]
@@ -207,6 +186,24 @@ def doctor_ai(text, patient, lang):
     # Deterministic escalation guard runs before the language model. It can
     # escalate recognized warning signs but can never clear a patient as safe.
     safety = assess_safety(text, age=patient[2])
+    previous_assistant = next(
+        (m.get("content", "").lower() for m in reversed(st.session_state.chat)
+         if m.get("role") == "assistant"),
+        ""
+    )
+    affirmative = text.strip().lower() in {
+        "yes", "yes during nights", "yes at night", "yeah", "y", "yes i do"
+    }
+    breathing_question = any(term in previous_assistant for term in (
+        "shortness of breath", "difficulty breathing", "trouble breathing",
+        "breathing difficulty", "breathlessness"
+    ))
+    if affirmative and breathing_question:
+        return (
+            "Your yes answer indicates possible breathing difficulty. Please seek "
+            "urgent in-person medical assessment now. If breathing is severe, worsening, "
+            "or accompanied by chest pain, confusion, or blue lips, call emergency services."
+        )
     if safety.level in (TriageLevel.EMERGENCY, TriageLevel.URGENT):
         return safety.patient_message
 
@@ -447,89 +444,72 @@ else:
             st.session_state.chat.append({"role": "assistant", "content": reply})
             st.rerun()
 
-        # A final document is available only after clinician attestation.
-        if st.session_state.clinician_review and st.session_state.chat:
-            final_pdf = create_clinician_care_plan_pdf(patient, st.session_state.clinician_review, st.session_state.chat)
-            st.download_button(
-                "⬇ Download Final Clinician-Approved Document (PDF)",
-                data=final_pdf.getvalue(),
-                file_name="Final_Clinician_Approved_Care_Plan.pdf",
-                mime="application/pdf",
-                key="download_final_clinician_document"
+        if not st.session_state.consultation_complete:
+            if st.button("Finish consultation & generate final report", type="primary"):
+                history = "\n".join(
+                    f"{'Patient' if m['role'] == 'user' else 'Assistant'}: {m['content']}"
+                    for m in st.session_state.chat
+                )
+                try:
+                    final_response = client.chat.completions.create(
+                        model=GROQ_MODEL,
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": (
+                                    "Create a detailed, patient-friendly consultation report in "
+                                    f"{st.session_state.language}. Summarize reported symptoms, "
+                                    "duration, relevant positive and negative answers, risk factors, "
+                                    "and recommended next steps. Use headings: Symptoms & History; "
+                                    "Clinical Summary (not a diagnosis); Care & Self-care Guidance; "
+                                    "Warning Signs; Follow-up. Keep the chat concise but make this "
+                                    "report detailed and readable. Do not prescribe, name a medicine "
+                                    "as a treatment recommendation, or provide any medication dose. "
+                                    "State that a clinician must decide medicines and dosage. Do not "
+                                    "invent facts; mark unknown details as not provided."
+                                )
+                            },
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"Patient age: {patient[2]}; sex: {patient[3]}; weight: {patient[5]} kg; "
+                                    f"allergies: {patient[6]}; conditions: {patient[8]}; "
+                                    f"current medicines: {patient[9]}; past surgeries: {patient[10]}. "
+                                    f"Consultation transcript:\n{history}"
+                                )
+                            }
+                        ],
+                        temperature=0.15,
+                        max_tokens=1200
+                    )
+                    st.session_state.final_report_text = _extract_response_text(final_response.choices[0].message)
+                except Exception:
+                    st.session_state.final_report_text = (
+                        "The AI summary service was unavailable. The full conversation transcript "
+                        "is included below for review."
+                    )
+                st.session_state.consultation_complete = True
+                st.rerun()
+        else:
+            st.success("Consultation completed. Your final report is ready.")
+            final_pdf = create_final_report_pdf(
+                patient, st.session_state.final_report_text, st.session_state.chat
             )
+            st.download_button(
+                "⬇ Download Final Consultation Report (PDF)",
+                data=final_pdf.getvalue(),
+                file_name="Patient_Consultation_Report.pdf",
+                mime="application/pdf",
+                key="download_final_consultation_report"
+            )
+            if st.button("Start a new consultation"):
+                for key in ("chat", "final_rx", "pid", "language", "consultation_complete", "final_report_text", "last_audio_id"):
+                    st.session_state.pop(key, None)
+                st.session_state.chat = []
+                st.session_state.consultation_complete = False
+                st.session_state.final_report_text = ""
+                st.session_state.page = "welcome"
+                st.rerun()
 
         st.markdown("</div>", unsafe_allow_html=True)
 
-    with st.sidebar.expander("🔒 Clinician workspace", expanded=False):
-        st.caption("Separate clinician-only area. The patient chat remains uncluttered.")
-        access_code = os.getenv("CLINICIAN_ACCESS_CODE")
-        if not access_code:
-            st.warning("Clinician workspace is disabled. Configure CLINICIAN_ACCESS_CODE on the server.")
-        elif not st.session_state.clinician_authenticated:
-            entered_code = st.text_input("Clinician workspace access code", type="password", key="clinician_access_code")
-            if st.button("Unlock clinician workspace"):
-                if entered_code and entered_code == access_code:
-                    st.session_state.clinician_authenticated = True
-                    st.rerun()
-                else:
-                    st.error("Incorrect access code.")
-        else:
-            st.success("Clinician workspace unlocked for this session.")
-            if st.button("Lock clinician workspace"):
-                st.session_state.clinician_authenticated = False
-                st.rerun()
-            st.warning(
-                "Prototype limitation: this shared code does not verify clinician identity or registration. "
-                "Do not use this prototype for real patient care."
-            )
-            with st.form("clinician_review_form"):
-                clinician_name = st.text_input("Clinician full name")
-                registration = st.text_input("Professional registration / license number")
-                assessment = st.text_area("Clinical assessment / impression")
-                plan = st.text_area("Treatment and care plan")
-                st.markdown("**Medication — enter only a decision you have independently made as the clinician**")
-                medicine = st.text_input("Medicine name")
-                dose = st.text_input("Strength / dose")
-                frequency = st.text_input("Route / frequency")
-                duration = st.text_input("Duration")
-                instructions = st.text_area("Patient instructions / precautions")
-                home_remedies = st.text_area("Home care / remedies")
-                lifestyle = st.text_area("Lifestyle advice")
-                warning_signs = st.text_area("Warning signs / when to seek urgent care")
-                follow_up = st.text_area("Follow-up and escalation instructions")
-                attestation = st.checkbox(
-                    "I am a qualified, authorized healthcare professional. I reviewed the patient "
-                    "information and take responsibility for this assessment and any medication decision."
-                )
-                submitted = st.form_submit_button("Approve final care plan")
-            if submitted:
-                required = [clinician_name.strip(), registration.strip(), assessment.strip(), plan.strip()]
-                if not all(required):
-                    st.error("Enter clinician identity, registration number, assessment, and care plan.")
-                elif medicine.strip() and not all([dose.strip(), frequency.strip(), duration.strip()]):
-                    st.error("If entering a medicine, complete its strength/dose, route/frequency, and duration.")
-                elif not medicine.strip() and any([dose.strip(), frequency.strip(), duration.strip()]):
-                    st.error("Enter a medicine name or clear the medication details.")
-                elif not attestation:
-                    st.error("Clinician attestation is required before approval.")
-                else:
-                    st.session_state.clinician_review = {
-                        "clinician_name": clinician_name.strip(),
-                        "registration": registration.strip(),
-                        "assessment": assessment.strip(),
-                        "plan": plan.strip(),
-                        "medicine": medicine.strip(),
-                        "dose": dose.strip(),
-                        "frequency": frequency.strip(),
-                        "duration": duration.strip(),
-                        "instructions": instructions.strip(),
-                        "home_remedies": home_remedies.strip(),
-                        "lifestyle": lifestyle.strip(),
-                        "warning_signs": warning_signs.strip(),
-                        "follow_up": follow_up.strip(),
-                        "approved_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
-                    }
-                    st.success("Clinician-attested care plan saved. The final PDF is now available in the consultation.")
-                    st.rerun()
-        if st.session_state.clinician_review:
-            st.caption("A clinician-attested care plan is saved for this session.")
